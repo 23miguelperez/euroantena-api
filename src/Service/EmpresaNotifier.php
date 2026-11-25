@@ -55,14 +55,42 @@ class EmpresaNotifier
         $this->enviar($email);
     }
 
-    private function enviar(Email $email): void
+    /** Devuelve false si el correo no pudo enviarse. */
+    public function contactoNuevo(string $nombre, string $emailCliente, ?string $telefono, string $mensaje): bool
+    {
+        // Sin saltos de línea en el asunto, para evitar inyección de cabeceras
+        $nombreAsunto = trim(preg_replace('/\s+/', ' ', $nombre));
+
+        $cuerpo = implode("\n", [
+            'Nuevo mensaje desde el formulario de contacto de la web.',
+            '',
+            'Nombre: ' . $nombre,
+            'Email: ' . $emailCliente,
+            'Teléfono: ' . ($telefono ?: '(no indicado)'),
+            '',
+            'Mensaje:',
+            $mensaje,
+        ]);
+
+        $email = (new Email())
+            ->subject('Contacto web: ' . $nombreAsunto)
+            ->replyTo(new Address($emailCliente))
+            ->text($cuerpo);
+
+        return $this->enviar($email);
+    }
+
+    private function enviar(Email $email): bool
     {
         try {
             $email->from($this->from)->to($this->empresa);
             $this->mailer->send($email);
+
+            return true;
         } catch (\Throwable $e) {
-            // Un fallo de correo no debe romper la reserva ni el registro
             $this->logger->error('No se pudo enviar el correo a la empresa: ' . $e->getMessage());
+
+            return false;
         }
     }
 }
